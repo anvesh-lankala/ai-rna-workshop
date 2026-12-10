@@ -318,7 +318,7 @@ The Transformer scorer did not give trustworthy scores, and the way it fell shor
 
 The third problem is instability. Two runs of the same architecture gave different top-ranked guides and different SHAP drivers. For a classifier this close to its baseline, evaluated on 78 near-duplicate validation sequences, that is expected, and it is a reason to report ranking stability alongside accuracy whenever a model is used to prioritise candidates.
 
-Overall, the project delivers a transparent, reproducible filtering pipeline that produces a well-justified shortlist, and a cautionary result about learned scoring without labels. Learned scoring is not useless in principle, as the `Hu.csv` baseline reaching R² 0.41 on real efficacy shows, but it needs real labels to be worth anything.
+Overall, the project delivers a transparent, reproducible filtering pipeline that produces a well-justified shortlist, and an exploratory Transformer stage that shows what learned scoring needs next. The `Hu.csv` baseline reaching R² 0.41 on real efficacy shows that learned scoring can work when measured labels exist.
 
 ## Limitations
 
@@ -335,9 +335,11 @@ Overall, the project delivers a transparent, reproducible filtering pipeline tha
 
 ## Conclusion
 
-The pipeline takes a GenBank accession and returns a ranked shortlist of 389 siRNA candidates for the influenza A H1N1 hemagglutinin gene. Every filter is justified, its effect is measured, and the whole run can be reproduced from the bundled sequence.
+This project set out to narrow the 1,732 possible 21-nucleotide siRNAs against the influenza A (H1N1) hemagglutinin gene to a shortlist small enough for a more demanding model to work through. A six-step filter built on established design rules for strand selection, GC balance, binding energy and specificity does that. It leaves 389 candidates (22.5%), the contribution of each step is logged, and the whole run reproduces from the bundled sequence. The best-ranked guides sit at accessible stretches of the mRNA near nucleotides 735, 790, 908 and 1,490, which gives a concrete set of sites to look at first. The XGBoost baseline on `Hu.csv` adds some support for the filter's logic, since measured efficacy singled out the same 5′ A/U feature that step 3a applies.
 
-The learned half is a cautionary result. A Transformer trained on a heuristic label stays near the majority-class baseline, reorders its top picks between runs, and favours exactly the guides that the strand-selection and GC rules reject. The one place where a model and the rules agreed, XGBoost on measured efficacy singling out the 5′ A/U feature, is also the one place with real labels. The lesson is that the label decides what a model learns: without measured knockdown data, a scorer for this problem can only rediscover the heuristic it was built from.
+The Transformer stage is less settled. With no measured efficacy for this gene, it had to learn from a label built out of target accessibility and duplex stability, which are also among its inputs. It finished within a few points of the 70% majority baseline, changed its top picks between runs, and favoured A-rich, low-GC guides that the filter rejects. Its output is best treated as an exploratory ranking and not as a prediction of knockdown.
+
+For anyone building on this work, the filter and the shortlist are a reasonable starting point, and the model is where the next effort belongs. The most useful next step is to train the scorer on `Hu.csv`, where measured efficacy exists, evaluate it on held-out pairs and report how stable its ranking is across seeds, and only then apply it to the 389 candidates. After that, the top guides would need a BLAST screen against human transcripts and, eventually, experimental testing.
 
 ## Future work
 
