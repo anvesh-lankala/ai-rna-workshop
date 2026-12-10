@@ -103,7 +103,7 @@ ai-rna-workshop/
 │   ├── problem_statement/GROUP_ACTIVITY_siRNA_design.pdf
 │   ├── AI-RNA_Workshop_Schedule.pdf
 │   └── instructor_slides/                               # lecture slides from the five days
-└── assets/                                              # diagrams and background figures
+└── assets/                                              # pipeline, architecture and repository diagrams, background figures
 ```
 
 The main notebook runs from top to bottom:
@@ -118,6 +118,26 @@ The main notebook runs from top to bottom:
 | Part 2 (cont.) | SHAP explanation and comparison against the rule filter |
 
 The supporting notebooks are the workshop exercises on the two labelled datasets, and `notebooks/workshop_examples/` holds the instructors' hands-on notebooks for reference. Every notebook reads its data through relative paths, so run each from the folder it lives in.
+
+### How the pieces fit together
+
+<p align="center">
+  <img src="assets/repository_diagram.png" width="900" alt="Repository diagram showing the pipeline notebook, input data, learned scoring, result outputs and supporting studies">
+</p>
+
+<p align="center"><em>Repository diagram, generated with <a href="https://gitdiagram.com">GitDiagram</a>.</em></p>
+
+The diagram groups the repository into five clusters, and the arrows show which file feeds which. Reading it from the researcher's side, everything starts at the main pipeline notebook, `siRNA_design_pipeline_influenza_HA.ipynb`.
+
+The siRNA Design Pipeline cluster contains four boxes (21-mer enumeration, feature engineering, the six-step rule filter and accessibility ranking). They are drawn as separate stages, but they are consecutive sections of that one notebook, not separate scripts. The notebook reads the hemagglutinin sequence from the Input Data cluster (`data/sequence.fasta`) and slides a 21-nt window along it to produce the 1,732 candidates. The same notebook then writes the filtered list to `results/final_siRNA_candidates.csv`.
+
+The Input Data cluster holds the three datasets. Only the sequence file drives the main pipeline. `Hu.csv` and `patent_ENsiRNA.csv` are labelled efficacy sets that belong to the supporting studies, which is why their arrows go to the Hu and ENsiRNA notebooks rather than into the pipeline.
+
+The Learned Scoring cluster is the second half of the main notebook: a Transformer scorer is trained and run over every candidate, and its ranking is compared against the rule-based ranking (the "Rule vs Model Comparison" box). This is the part that depends on the pseudo-labels discussed under Limitations, so it is best read as an exploration and not as a validated predictor.
+
+The Results Outputs cluster lists what the notebook leaves behind: the final candidate table, the per-step filter log (`filter_log.csv`), the Transformer scores for all 1,732 windows (`model_scores_cpu_rerun.csv`) and the figures in `results/figures/`. These are the saved results that the Results section of this README reports.
+
+The Supporting Studies cluster is separate from the main pipeline. The SHAP tutorial is used to explain the Transformer's inputs, and the BLAST demo shows how an off-target check would be run. The Hu feature-engineering and XGBoost notebooks study which sequence features predict efficacy on a labelled dataset, and the ENsiRNA notebook extracts features from the patent set. The NCBI sequence-retrieval hands-on from Day 1 teaches the retrieval technique that the main notebook uses to fetch the HA gene.
 
 ## Data
 
