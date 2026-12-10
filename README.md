@@ -2,9 +2,9 @@
 
 > Built during the five-day workshop *AI-Driven RNA Therapeutics: From Data to Drug Design* (in person, 23-27 March 2026). Workshop instructors and advisors: Dr. Adi Idris (Queensland University of Technology) and Dr. Kamanasish Bhattacharjee.
 
-An siRNA is a short RNA duplex, 21 nucleotides long, that switches off one chosen gene. Because the drug is defined entirely by its sequence, it is an appealing way to attack a virus. The difficulty is choosing the sequence. Even a single 1.75 kb viral gene offers 1,732 overlapping 21-nucleotide candidates, and most of them are poor: they fold back on themselves, bind their target too weakly or too tightly, lead the cell to keep the wrong strand, or sit in a stretch of the mRNA that is already tied up in its own structure and cannot be reached.
+An siRNA is a short RNA duplex, 21 nucleotides long, that switches off one chosen gene. Because the drug is defined entirely by its sequence, it is an appealing way to attack a virus. The difficulty is choosing the sequence. Even a single 1.75 kb viral gene offers 1,732 overlapping 21-nucleotide candidates, and most of them are poor: they fold back on themselves, bind their target too weakly or too tightly, lead the cell to keep the wrong strand, or sit in a stretch of the mRNA that is already tied up in its own structure and cannot be reached. Many of these failures can be recognised from biology alone, so there is little point in sending every candidate to a heavy model or to the lab.
 
-This project works through that selection problem for the influenza A (H1N1) hemagglutinin gene. Starting from the GenBank sequence, it lists all **1,732 candidate 21-mers**, computes about **150 sequence, thermodynamic and structural features** for each, and applies a six-step filter in which every rule has a biological reason. That leaves **389 candidates (22.5%)**, which are ranked by target accessibility, GC balance and duplex stability. In the second half, a small Transformer inspired by OligoFormer is trained on the same candidates and compared with the rule-based result. That comparison is the most instructive part of the project: the two disagree on most of the model's top picks, and the reason says a lot about what a model learns when it has no real labels.
+This project tackles that problem for the influenza A (H1N1) hemagglutinin gene in two stages. The first stage is a carefully designed filter. Starting from the GenBank sequence, it lists all **1,732 candidate 21-mers**, computes about **150 sequence, thermodynamic and structural features** for each, and applies a six-step filter in which every rule has a biological reason. That leaves **389 candidates (22.5%)**, ranked by target accessibility, GC balance and duplex stability. The second stage is a Transformer scorer, inspired by OligoFormer, that works on this shortlist to pick out the best candidates. Narrowing the pool first is what allows a model like this, and a more complex one in future, to run on a few hundred sequences and not on every possible window. Because no measured efficacy exists for this gene, the model can only learn from a heuristic label, and the README is open about how far its scores can be trusted.
 
 <p align="center">
   <img src="assets/pipeline_overview.png" width="900" alt="Pipeline: GenBank sequence, sliding window, feature engineering, rule filter, ranking, Transformer scoring">
@@ -36,15 +36,15 @@ This project works through that selection problem for the influenza A (H1N1) hem
 
 ### The task
 
-The workshop's closing activity asked for an end-to-end siRNA design pipeline for a viral mRNA. The pipeline retrieves the sequence from NCBI GenBank, generates every 21-nucleotide candidate with a sliding window that moves one base at a time, computes sequence, thermodynamic and structural features, and passes the candidates through an ordered and justified set of filters to produce a ranked final list. A second part asks for an AI model to score and rank the same candidates, compare its ranking with the rule-based one, and explain its behaviour with SHAP. The full brief is in [`docs/problem_statement`](docs/problem_statement/GROUP_ACTIVITY_siRNA_design.pdf).
+The workshop's closing activity asked for an end-to-end siRNA design pipeline for a viral mRNA. The pipeline retrieves the sequence from NCBI GenBank, generates every 21-nucleotide candidate with a sliding window that moves one base at a time, computes sequence, thermodynamic and structural features, and passes the candidates through an ordered and justified set of filters to produce a ranked final list. The goal of that first part is to reduce the candidate pool to a small, well-chosen shortlist using hard filter rules. A second part then applies an AI model to the shortlist to find the best candidates, and asks for the model to be explained with SHAP. The full brief is in [`docs/problem_statement`](docs/problem_statement/GROUP_ACTIVITY_siRNA_design.pdf).
 
-### Why the filter is more than a set of thresholds
+### Why the filters have to be designed carefully
 
-Each rule stands for a mechanism, not just a cut-off. GC content between 30% and 60% keeps the duplex from being too weak to hold together or too stable to unwind. An A or U at the 5′ end of the antisense strand makes it more likely that the silencing complex keeps the correct strand. Long single-nucleotide runs and repetitive motifs give guides that bind promiscuously. A moderate binding energy avoids both extremes of affinity, and the seed region (guide positions 2-8) should not be shared with unintended transcripts. Passing all of these is still not enough, because a site buried inside the mRNA's own secondary structure is hard to reach. Accessibility therefore has to be computed from a fold of the whole 1,752-nt molecule, not from the 21-mer on its own.
+The point of filtering is to shrink the search space, which only helps if the filters do not throw away good candidates, so they have to be designed carefully. Each rule therefore stands for a mechanism, not just a cut-off. GC content between 30% and 60% keeps the duplex from being too weak to hold together or too stable to unwind. An A or U at the 5′ end of the antisense strand makes it more likely that the silencing complex keeps the correct strand. Long single-nucleotide runs and repetitive motifs give guides that bind promiscuously. A moderate binding energy avoids both extremes of affinity, and the seed region (guide positions 2-8) should not be shared with unintended transcripts. Passing all of these is still not enough, because a site buried inside the mRNA's own secondary structure is hard to reach. Accessibility therefore has to be computed from a fold of the whole 1,752-nt molecule, not from the 21-mer on its own.
 
-### The open question
+### The goal: a small, well-chosen shortlist
 
-Once a hand-built rule set and a learned scorer have both ranked the same 1,732 candidates, how well do they agree? Where they agree, the rules gain support. Where they do not, one of the two must be wrong, and working out which is the interesting part.
+A model, or a lab experiment, is only practical on a limited number of candidates, and the more sophisticated the model, the more that limit matters. Hard filter rules grounded in siRNA biology remove the candidates that are clearly unsuitable, so the model can be more complex and still only has to examine a few hundred sequences, and it can concentrate on telling good candidates from merely acceptable ones. Here the filters take 1,732 candidates to 389 (a 77.5% reduction), and the Transformer then works on that shortlist. How far the Transformer's scores can be trusted is a separate question, and the Results section answers it.
 
 ## Motivation and background
 
@@ -68,7 +68,7 @@ Which strand becomes the guide is decided by thermodynamics, not by any delibera
 
 ### Where learned models come in
 
-Rule sets are transparent but coarse. They accept or reject candidates and say little about which of the accepted ones is better. Models trained on measured knockdown data can fill that gap. OligoFormer [1], introduced in Lecture 2, is a recent deep-learning tool for siRNA design. It combines thermodynamic parameters with embeddings from a pre-trained RNA language model, passes them through a convolution, BiLSTM and Transformer encoder, and is trained on experimental datasets. The model in Part 2 borrows its central idea, a sequence encoder fused with numeric thermodynamic features, at a much smaller scale. The [model architecture](#model-architecture) section compares the two.
+Rule sets are transparent, which makes them a good first stage, but they are coarse. They accept or reject candidates and say little about which of the accepted ones is best. A learned scorer applied to the filtered shortlist can fill that gap, and because the shortlist is small, the scorer can afford to be more complex. OligoFormer [1], introduced in Lecture 2, is a recent deep-learning tool for siRNA design. It combines thermodynamic parameters with embeddings from a pre-trained RNA language model, passes them through a convolution, BiLSTM and Transformer encoder, and is trained on experimental datasets. The model in Part 2 follows the filter and borrows OligoFormer's central idea, a sequence encoder fused with numeric thermodynamic features, at a much smaller scale. The [model architecture](#model-architecture) section compares the two.
 
 ### Why influenza hemagglutinin
 
@@ -115,7 +115,7 @@ The main notebook runs from top to bottom:
 | 3 | Feature engineering: sequence, thermodynamic, structural |
 | 4 | Six-step rule filter, ranking, exported candidate list |
 | Part 2 | Transformer scorer, inference over all candidates |
-| Part 2 (cont.) | SHAP explanation and comparison against the rule filter |
+| Part 2 (cont.) | SHAP explanation and cross-check against the rule filter |
 
 The supporting notebooks are the workshop exercises on the two labelled datasets, and `notebooks/workshop_examples/` holds the instructors' hands-on notebooks for reference. Every notebook reads its data through relative paths, so run each from the folder it lives in.
 
@@ -133,7 +133,7 @@ The siRNA Design Pipeline cluster has four boxes: 21-mer enumeration, feature en
 
 The Input Data cluster holds the three datasets, but only the sequence file drives the main pipeline. `Hu.csv` and `patent_ENsiRNA.csv` are labelled efficacy sets used by the supporting studies, which is why their arrows lead to the Hu and ENsiRNA notebooks and not into the pipeline.
 
-The Learned Scoring cluster is the second half of the main notebook. A Transformer scorer is trained and run over every candidate, and its ranking is compared with the rule-based one (the "Rule vs Model Comparison" box). This part depends on the pseudo-labels described under [Limitations](#limitations), so it is best read as an exploration, not as a validated predictor.
+The Learned Scoring cluster is the second half of the main notebook. A Transformer scorer is trained on the filtered candidates and then run over all candidates, and a final box checks its ranking against the rule-based one. This part depends on the pseudo-labels described under [Limitations](#limitations), so it is best read as an exploration, not as a validated predictor.
 
 The Results Outputs cluster lists what the notebook produces: the final candidate table, the per-step filter log (`filter_log.csv`), the Transformer scores for all 1,732 windows (`model_scores_cpu_rerun.csv`) and the figures in `results/figures/`. The [Results](#results) section reports these saved outputs.
 
@@ -168,7 +168,7 @@ The HA sequence is read from `data/sequence.fasta` (or downloaded from NCBI with
 
 Target accessibility needs a note, because it depends on where the site is and not only on the 21-mer itself. It is the fraction of unpaired bases inside the candidate's window in the minimum-free-energy fold of the whole 1,752-nt mRNA (−451.8 kcal/mol, with 746 nucleotides unpaired), and it carries the largest weight in the final ranking.
 
-### 3. Filter through six ordered rules
+### 3. Filter through six ordered rules to reduce the candidate pool
 
 | Step | Rule | Biological rationale |
 |---|---|---|
@@ -185,13 +185,13 @@ Target accessibility needs a note, because it depends on where the site is and n
 
 The survivors are ranked by `0.50 × accessibility + 0.30 × GC-centre score (peak at 45% GC) + 0.20 × stability score` and written to [`results/final_siRNA_candidates.csv`](results/final_siRNA_candidates.csv).
 
-### 4. Score with a Transformer
+### 4. Score the shortlist with a Transformer
 
 There are no experimental efficacy values for influenza HA siRNAs, so the Part 2 model is trained on a pseudo-label: a candidate counts as positive if `target_accessibility − |delta_G_Norm − median|` is in the top 30%. Training runs for 10 epochs with AdamW (learning rate 1e-3) and binary cross-entropy on a random 80/20 split of the 389 filtered candidates, and the trained model then scores all 1,732. Because of this label choice, the Part 2 results should be read with the caveats listed under [limitations](#limitations).
 
-### 5. Explain and compare
+### 5. Explain and cross-check
 
-To see what the model relies on, a random-forest surrogate is fitted to its scores and analysed with SHAP's TreeExplainer on a 240-row sample. The model's top and bottom score quartiles are then cross-tabulated against rule-pass and rule-fail to find where the two approaches disagree.
+To see what the model relies on, a random-forest surrogate is fitted to its scores and analysed with SHAP's TreeExplainer on a 240-row sample. As a cross-check, the model was also run over all 1,732 candidates, and its top and bottom score quartiles were tabulated against rule-pass and rule-fail to see how far its preferences line up with the filter's.
 
 ### 6. Supporting experiments on labelled data
 
@@ -221,7 +221,7 @@ The numbers below come from the saved outputs of the original workshop run. Wher
 | Rule filter | **389 candidates (22.5%)**, reproduces exactly on re-run |
 | Top-ranked guide | `ACGUGCAUGGAAAGUGUCAAA`, score 0.876, accessibility 0.71 |
 | Transformer scorer | 0.717 (original) and 0.752 (re-run) validation accuracy, against a ~70% majority baseline |
-| Model vs. rules | 375 of the model's top 433 rejected by the filter (324 on re-run) |
+| Cross-check against the filter | 375 of the model's top 433 over all candidates were rejected by the filter (324 on re-run) |
 | XGBoost on `Hu.csv` | R² 0.411, accuracy 0.734; strongest feature is the 5′ A/U rule |
 
 ### The rule-based pipeline
@@ -276,7 +276,7 @@ The pseudo-label marks 30% of candidates as positive, so a model that predicts t
 |---|---|
 | ![Training curves](results/figures/training_curves.png) | ![Score distribution](results/figures/efficacy_score_distribution.png) |
 
-### Model against rules
+### Cross-checking the model against the filter
 
 <p align="center">
   <img src="results/figures/rule_vs_model_overlap.png" width="840" alt="Overlap between the model's top quartile and the rule filter">
@@ -312,13 +312,13 @@ XGBoost on 42 selected features of the 2,361 `Hu.csv` pairs, with a random 80/20
 
 ## Discussion
 
-The rule-based pipeline is the part that holds up. Every step has a reason, its effect is measured, and a fresh run reproduces the counts and the ranking exactly. The `Hu.csv` result adds independent support. Trained on measured knockdown efficacy and given 42 features, XGBoost gave the 5′ A/U feature about a quarter of its total importance, more than four times that of any other feature. That is the same mechanism the filter applies in step 3a, so a rule derived from strand-selection thermodynamics and a tree ensemble fitted to experimental data point to the same signal.
+The filter does what it was built for. It cuts 1,732 candidates to 389, leaving a shortlist that the downstream model can examine in full. Every step has a reason, its effect is measured, and a fresh run reproduces the counts and the ranking exactly. The `Hu.csv` result adds independent support. Trained on measured knockdown efficacy and given 42 features, XGBoost gave the 5′ A/U feature about a quarter of its total importance, more than four times that of any other feature. That is the same mechanism the filter applies in step 3a, so a rule derived from strand-selection thermodynamics and a tree ensemble fitted to experimental data point to the same signal.
 
-The Transformer scorer did not work, and the way it failed is the useful result. Its scores fall as GC content rises, so its top picks are A-rich sequences that the filter rejects: 375 of 433 in the original run. This follows from the pseudo-label. The label rewards target accessibility, which is the fraction of unpaired bases, and A/U-rich windows plausibly pair less stably, so the model most likely learned that proxy and nothing about silencing. SHAP is consistent with this, putting adenine counts at the top. There is also a circularity problem: `target_accessibility` and `delta_G_Norm` are used to build the label and are also given to the model as inputs, so a high score reflects self-consistency more than predictive skill. Validation accuracy within a few points of the 70% majority baseline suggests that the model could not even recover its own label reliably from 389 heavily overlapping sequences.
+The Transformer scorer did not give trustworthy scores, and the way it fell short is informative. Its scores fall as GC content rises, so its top picks are A-rich sequences that the filter rejects: 375 of 433 in the original run. This follows from the pseudo-label. The label rewards target accessibility, which is the fraction of unpaired bases, and A/U-rich windows plausibly pair less stably, so the model most likely learned that proxy and nothing about silencing. SHAP is consistent with this, putting adenine counts at the top. There is also a circularity problem: `target_accessibility` and `delta_G_Norm` are used to build the label and are also given to the model as inputs, so a high score reflects self-consistency more than predictive skill. Validation accuracy within a few points of the 70% majority baseline suggests that the model could not even recover its own label reliably from 389 heavily overlapping sequences.
 
 The third problem is instability. Two runs of the same architecture gave different top-ranked guides and different SHAP drivers. For a classifier this close to its baseline, evaluated on 78 near-duplicate validation sequences, that is expected, and it is a reason to report ranking stability alongside accuracy whenever a model is used to prioritise candidates.
 
-Overall, the project delivers a transparent, reproducible design pipeline and a negative result about learned scoring without labels. Learned scoring is not useless in principle, as the `Hu.csv` baseline reaching R² 0.41 on real efficacy shows, but it needs real labels to be worth anything.
+Overall, the project delivers a transparent, reproducible filtering pipeline that produces a well-justified shortlist, and a cautionary result about learned scoring without labels. Learned scoring is not useless in principle, as the `Hu.csv` baseline reaching R² 0.41 on real efficacy shows, but it needs real labels to be worth anything.
 
 ## Limitations
 
@@ -329,6 +329,7 @@ Overall, the project delivers a transparent, reproducible design pipeline and a 
 - Candidates are sense (target-site) sequences. Seed features, the one-hot encoding and the seed-match count are computed on the candidate rather than on its reverse complement, and `delta_G` is a crude forward-complementarity proxy rather than a binding energy. The ViennaRNA duplex energy and the 5′-end rules do use the antisense strand.
 - The specificity step checks seed and site uniqueness only within this gene. No candidate was screened against human transcripts, and the BLAST notebook demonstrates the method on a hypothetical sequence.
 - The original Part 2 run used a GPU without a fixed seed. The notebook now sets seeds, but its saved outputs come from that run and a CPU re-run gives different scores, so Part 2 numbers should be averaged over several seeds.
+- The Transformer is trained only on the 389 candidates that passed the filter, so its scores for the 1,343 rejected candidates are extrapolations to sequences it never saw during training.
 - The XGBoost evaluation uses a random split of overlapping windows and may be optimistic.
 - Everything applies to one strain and one gene, and viral variation and escape mutations are not addressed.
 
@@ -340,12 +341,13 @@ The learned half is a cautionary result. A Transformer trained on a heuristic la
 
 ## Future work
 
+- Use the small shortlist to justify a heavier model. Pre-trained RNA embeddings or the published OligoFormer are much heavier than the current model, and a shortlist of a few hundred candidates is a natural place to apply them.
 - Re-run Part 2 across several seeds, reporting the mean and spread of AUROC against the majority-class baseline rather than a single accuracy.
 - Remove `target_accessibility`, `delta_G_Norm` and the position features from the model inputs, or switch to a label that does not share them, and split training and validation by genomic region instead of randomly.
 - Train the scorer on `Hu.csv`, where real efficacy labels exist, evaluate it on held-out pairs, and only then apply it to the influenza candidates.
 - Compute seed and structural features on the antisense strand, and replace the forward-complementarity proxy with a proper duplex binding energy.
 - BLAST the final top guides against human RefSeq RNA and fold real off-target counts into the specificity step.
-- Try pre-trained RNA embeddings or the published OligoFormer as a stronger scorer, and extend the pipeline across influenza strains and segments to look for conserved target sites.
+- Extend the pipeline across influenza strains and segments to look for conserved target sites.
 
 ## Quickstart
 
