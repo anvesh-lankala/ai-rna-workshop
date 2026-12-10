@@ -1,0 +1,7 @@
+step,criterion,justification,before,after,removed,pass_rate
+1_sequence_quality,No poly repeats and no highly repetitive motifs,Removes low-complexity candidates early,1732,1176,556,67.9
+2_gc_content,0.30 <= GC <= 0.60,Balances weak vs overly strong composition,1176,1062,114,90.31
+3a_antisense_5prime_AU,Antisense 5' base is A/U,Improves loading asymmetry preference,1062,607,455,57.16
+3b_avoid_strong_gc_5prime,5' 4-nt GC fraction < 0.75,Avoids overly tight 5' pairing,607,576,31,94.89
+4_thermo_moderate,-38.00 <= duplex_energy <= -30.90,Excludes too-strong and too-weak binders,576,469,107,81.42
+5_specificity_proxy,Seed/library uniqueness + unique mRNA site + non-low-complexity seed,Proxy for off-target risk,469,389,80,82.94

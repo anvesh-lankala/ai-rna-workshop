@@ -1,0 +1,14 @@
+# Core
+numpy
+pandas
+matplotlib
+seaborn
+biopython
+ViennaRNA        # provides the `RNA` module
+# Modelling and explainability
+scikit-learn
+xgboost
+shap
+torch            # CPU build is enough; the notebook falls back to CPU automatically
+# Notebooks
+jupyterlab
